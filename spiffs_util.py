@@ -79,12 +79,10 @@ def cmd_copy(args):
 
 
 def cmd_get(args):
-    # GET <remote_path> and save locally
     remote = args.remote_path
     local = args.local_file or os.path.basename(remote)
     s = socket.socket(); s.connect((args.ip, args.port))
     s.sendall(f"GET {remote}\r\n".encode())
-    # expect: SIZE <n>\n
     header = s.recv(32).decode()
     if not header.startswith('SIZE '):
         print('ESP32 error:', header.strip()); s.close(); return
@@ -103,8 +101,13 @@ def cmd_get(args):
     print(f"Saved to {local}")
 
 
+def cmd_format(args):
+    req = f"FORMAT".encode()
+    print(tcp_send_recv(args.ip, args.port, req).strip())
+
+
 def main():
-    p = argparse.ArgumentParser(description="SPIFFS utility: tree, copy, listen, add, del, get")
+    p = argparse.ArgumentParser(description="SPIFFS utility: tree, copy, listen, add, del, get, format")
     p.add_argument('ip', help="ESP32 IP")
     p.add_argument('port', type=int, help="ESP32 TCP port")
 
@@ -137,8 +140,12 @@ def main():
                     help="куда сохранить (по умолчанию имя из пути)")
     sp.set_defaults(func=cmd_get)
 
+    sp = sub.add_parser('format', help="отформатировать SPIFFS на устройстве")
+    sp.set_defaults(func=cmd_format)
+
     args = p.parse_args()
     args.func(args)
+
 
 if __name__ == '__main__':
     main()
