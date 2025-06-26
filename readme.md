@@ -24,3 +24,9 @@ python3 spiffs_util.py 192.168.0.106 3333 get /configs/settings.bin -o custom.bi
 
 # Отформатировать доступную flash память
 python3 spiffs_util.py 192.168.0.106 3333 format
+
+# Скопировать папку src и все вложенные подпапки и файлы на flash память в директорию /spiffs/
+python3 spiffs_util.py 192.168.0.106 3333 copydir src /spiffs/
+
+# Удалить папку src и все вложенные подпапки и файлы с flash памяти в директории /spiffs/
+python3 spiffs_util.py 192.168.0.106 3333 rmdir /spiffs/src

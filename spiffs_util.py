@@ -6,7 +6,6 @@ import sys
 
 CHUNK_SZ = 1024
 
-
 def print_progress(sent, total, width=40):
     filled = int(width * sent // total)
     bar = '█' * filled + '-' * (width - filled)
@@ -106,8 +105,48 @@ def cmd_format(args):
     print(tcp_send_recv(args.ip, args.port, req).strip())
 
 
+def cmd_copydir(args):
+    local_root = args.local_dir.rstrip('/')
+    remote_root = args.remote_dir.rstrip('/')
+    for root, dirs, files in os.walk(local_root):
+        rel_path = os.path.relpath(root, local_root)
+        target_dir = remote_root + ('' if rel_path == '.' else f'/{rel_path}')
+        # create remote directory
+        print(f"Creating directory {target_dir}")
+        tcp_send_recv(args.ip, args.port, f"MKDIR {target_dir}\r\n".encode())
+        # copy files
+        for fname in files:
+            local_file = os.path.join(root, fname)
+            size = os.path.getsize(local_file)
+            remote_path = f"{target_dir}/{fname}"
+            print(f"Uploading {local_file} -> {remote_path} ({size} bytes)")
+            s = socket.socket(); s.connect((args.ip, args.port))
+            header = f"STORE {remote_path} {size}\r\n".encode()
+            s.sendall(header)
+            ok = s.recv(16)
+            if not ok.startswith(b'OK'):
+                print("ESP32 error:", ok.decode().strip()); s.close(); continue
+            sent = 0
+            with open(local_file, 'rb') as f:
+                while True:
+                    chunk = f.read(CHUNK_SZ)
+                    if not chunk: break
+                    s.sendall(chunk)
+                    sent += len(chunk)
+                    print_progress(sent, size)
+            sys.stdout.write('\n')
+            done = s.recv(16)
+            print(done.decode().strip())
+            s.close()
+
+
+def cmd_rmdir(args):
+    req = f"RMDIR {args.target}\r\n".encode()
+    print(tcp_send_recv(args.ip, args.port, req).strip())
+
+
 def main():
-    p = argparse.ArgumentParser(description="SPIFFS utility: tree, copy, listen, add, del, get, format")
+    p = argparse.ArgumentParser(description="SPIFFS utility: tree, copy, listen, add, del, get, format, copydir, rmdir")
     p.add_argument('ip', help="ESP32 IP")
     p.add_argument('port', type=int, help="ESP32 TCP port")
 
@@ -142,6 +181,15 @@ def main():
 
     sp = sub.add_parser('format', help="отформатировать SPIFFS на устройстве")
     sp.set_defaults(func=cmd_format)
+
+    sp = sub.add_parser('copydir', help="рекурсивно копировать папку в SPIFFS")
+    sp.add_argument('local_dir', help="локальная директория для копирования")
+    sp.add_argument('remote_dir', help="директория на SPIFFS")
+    sp.set_defaults(func=cmd_copydir)
+
+    sp = sub.add_parser('rmdir', help="рекурсивно удалить папку на SPIFFS")
+    sp.add_argument('target', help="директория на SPIFFS для удаления")
+    sp.set_defaults(func=cmd_rmdir)
 
     args = p.parse_args()
     args.func(args)
